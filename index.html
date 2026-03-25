@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>The Slap X</title>
+
+<style>
+body {
+  margin:0;
+  font-family: Arial;
+  background:#000;
+  color:#00ff88;
+}
+
+header {
+  background:#001a0f;
+  text-align:center;
+  padding:15px;
+  font-size:22px;
+}
+
+.container {
+  padding:10px;
+}
+
+input, textarea {
+  width:100%;
+  margin:5px 0;
+  padding:10px;
+  border-radius:10px;
+  border:none;
+  background:#001a12;
+  color:#00ff88;
+}
+
+button {
+  background:#003d26;
+  color:#00ff88;
+  border:none;
+  padding:8px;
+  border-radius:10px;
+  margin-top:5px;
+}
+
+.post {
+  background:#001a12;
+  border:1px solid #00ff88;
+  padding:10px;
+  margin-top:10px;
+  border-radius:15px;
+}
+
+.profile {
+  display:flex;
+  align-items:center;
+}
+
+.profile img {
+  width:40px;
+  height:40px;
+  border-radius:50%;
+  margin-right:10px;
+}
+
+.time {
+  font-size:12px;
+  color:#66ffcc;
+}
+
+.like {
+  cursor:pointer;
+}
+
+.like:active {
+  transform:scale(1.5);
+}
+
+.comment {
+  background:#00261a;
+  padding:6px;
+  border-radius:8px;
+  margin-top:5px;
+}
+</style>
+</head>
+
+<body>
+
+<header>The Slap 😈</header>
+
+<div class="container">
+
+<input id="username" placeholder="Tu nombre">
+<input type="file" id="profilePic">
+
+<textarea id="content" placeholder="¿Qué estás pensando?"></textarea>
+
+<input id="estado" placeholder="¿Cómo te sientes? (feliz, cansado...)">
+
+<input type="file" id="imageInput" accept="image/*" capture="environment">
+
+<button onclick="crearPost()">Publicar</button>
+
+<button onclick="verPerfil()">👤 Mi perfil</button>
+
+<div id="feed"></div>
+<div id="perfil"></div>
+
+</div>
+
+<script>
+
+let posts = JSON.parse(localStorage.getItem("posts")) || [];
+let usuarios = JSON.parse(localStorage.getItem("usuarios")) || {};
+let lastNameChange = localStorage.getItem("nameChange") || 0;
+
+function guardar(){
+  localStorage.setItem("posts", JSON.stringify(posts));
+  localStorage.setItem("usuarios", JSON.stringify(usuarios));
+}
+
+function puedeCambiarNombre(){
+  let ahora = Date.now();
+  return (ahora - lastNameChange) > (7*24*60*60*1000);
+}
+
+function crearPost(){
+  let user = document.getElementById("username").value;
+  let text = document.getElementById("content").value;
+  let estado = document.getElementById("estado").value;
+
+  let imgFile = document.getElementById("imageInput").files[0];
+  let profileFile = document.getElementById("profilePic").files[0];
+
+  if(!user || !text || !estado){
+    alert("Completa todo");
+    return;
+  }
+
+  if(!puedeCambiarNombre() && localStorage.getItem("savedUser") !== user){
+    alert("Solo puedes cambiar nombre cada 7 días");
+    return;
+  }
+
+  localStorage.setItem("savedUser", user);
+  localStorage.setItem("nameChange", Date.now());
+
+  let reader = new FileReader();
+  let reader2 = new FileReader();
+
+  reader.onload = function(e){
+    reader2.onload = function(p){
+
+      let nuevoPost = {
+        user:user,
+        text:text,
+        estado:"Estado: " + estado,
+        image:e.target.result,
+        profile:p.target.result,
+        time:new Date().toLocaleString(),
+        likes:0,
+        comments:[]
+      };
+
+      posts.unshift(nuevoPost);
+      guardar();
+      mostrarPosts();
+    }
+
+    if(profileFile){
+      reader2.readAsDataURL(profileFile);
+    } else {
+      reader2.onload({target:{result:null}});
+    }
+  }
+
+  if(imgFile){
+    reader.readAsDataURL(imgFile);
+  } else {
+    reader.onload({target:{result:null}});
+  }
+
+  document.getElementById("content").value="";
+}
+
+function likePost(i){
+  posts[i].likes++;
+  guardar();
+  mostrarPosts();
+}
+
+function borrarPost(i){
+  posts.splice(i,1);
+  guardar();
+  mostrarPosts();
+}
+
+function editarPost(i){
+  let nuevo = prompt("Editar:", posts[i].text);
+  if(nuevo){
+    posts[i].text = nuevo;
+    guardar();
+    mostrarPosts();
+  }
+}
+
+function comentar(i){
+  let input = document.getElementById("c"+i);
+  if(!input.value) return;
+
+  posts[i].comments.push(input.value);
+  input.value="";
+  guardar();
+  mostrarPosts();
+}
+
+function seguir(user){
+  let yo = localStorage.getItem("savedUser");
+
+  if(!usuarios[yo]) usuarios[yo] = {siguiendo:[]};
+
+  if(!usuarios[yo].siguiendo.includes(user)){
+    usuarios[yo].siguiendo.push(user);
+  }
+
+  guardar();
+  alert("Siguiendo a " + user);
+}
+
+function verPerfil(){
+  let yo = localStorage.getItem("savedUser");
+  let perfil = document.getElementById("perfil");
+
+  let misPosts = posts.filter(p => p.user === yo);
+
+  perfil.innerHTML = `
+    <h2>${yo}</h2>
+    <textarea id="agenda" placeholder="¿Qué harás?"></textarea>
+    <button onclick="guardarAgenda()">Guardar agenda</button>
+    <h3>Mis publicaciones</h3>
+    ${misPosts.map(p => `<p>${p.text}</p>`).join("")}
+  `;
+}
+
+function guardarAgenda(){
+  let texto = document.getElementById("agenda").value;
+  localStorage.setItem("agenda", texto);
+  alert("Agenda guardada");
+}
+
+function mostrarPosts(){
+  let feed = document.getElementById("feed");
+  feed.innerHTML="";
+
+  let yo = localStorage.getItem("savedUser");
+  let siguiendo = (usuarios[yo] && usuarios[yo].siguiendo) || [];
+
+  let ordenados = [...posts].sort((a,b)=>{
+    let aSigues = (a.user === yo || siguiendo.includes(a.user)) ? 1 : 0;
+    let bSigues = (b.user === yo || siguiendo.includes(b.user)) ? 1 : 0;
+    return bSigues - aSigues;
+  });
+
+  ordenados.forEach((p,i)=>{
+    let div = document.createElement("div");
+    div.className="post";
+
+    div.innerHTML=`
+      <div class="profile">
+        ${p.profile ? `<img src="${p.profile}">` : ""}
+        <div>
+          <b>${p.user}</b>
+          <button onclick="seguir('${p.user}')">Seguir</button>
+          <div class="time">${p.time}</div>
+        </div>
+      </div>
+
+      <p>${p.estado}</p>
+      <p>${p.text}</p>
+      ${p.image ? `<img src="${p.image}">` : ""}
+
+      <div>
+        <span class="like" onclick="likePost(${i})">❤️ ${p.likes}</span>
+      </div>
+
+      <button onclick="editarPost(${i})">Editar</button>
+      <button onclick="borrarPost(${i})">Borrar</button>
+
+      <div>
+        <input id="c${i}" placeholder="Comentar...">
+        <button onclick="comentar(${i})">Enviar</button>
+      </div>
+
+      ${p.comments.map(c=>`<div class="comment">${c}</div>`).join("")}
+    `;
+
+    feed.appendChild(div);
+  });
+}
+
+mostrarPosts();
+
+</script>
+
+</body>
+</html>
